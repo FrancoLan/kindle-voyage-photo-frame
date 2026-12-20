@@ -133,7 +133,8 @@ function captureTimeLabel(photo) {
 }
 
 async function reverseGeocode(location, cache) {
-  const key = `address-v2:${location.latitude.toFixed(4)},${location.longitude.toFixed(4)}`;
+  const coordinates = `${location.latitude.toFixed(4)},${location.longitude.toFixed(4)}`;
+  const key = `address-v3:${coordinates}`;
   if (typeof cache[key] === 'string' && cache[key]) return cache[key];
   try {
     const { stdout } = await execFileAsync(
@@ -147,7 +148,8 @@ async function reverseGeocode(location, cache) {
       return label;
     }
   } catch {}
-  return '';
+  // Keep the previous label during a MapKit outage and retry on the next sync.
+  return cache[`address-v2:${coordinates}`] || '';
 }
 
 async function metadataForPhoto(photo, stagingDir, geocodeCache) {
