@@ -2,6 +2,8 @@
 
 Turn a jailbroken Kindle Voyage into a Wi-Fi photo frame backed by an iCloud Shared Album and a Mac mini.
 
+The Mac displays photo locations in Simplified Chinese when MapKit reports region code CN. Other locations use English. Existing photos refresh automatically during synchronization.
+
 The Mac downloads the album, applies face-aware framing for the Voyage's 1072×1448 screen, adds the photo's local place and time when available, converts it to grayscale, and serves a signed manifest over the local network. The Kindle keeps a verified local cache, so the slideshow continues when the Mac is asleep or disconnected.
 
 > **Project status:** personal project released for experimentation. The current build has been tested on one Kindle Voyage running firmware 5.13.6 and one Apple silicon Mac. Other Kindle models and firmware versions are untested.

@@ -133,7 +133,8 @@ function captureTimeLabel(photo) {
 }
 
 async function reverseGeocode(location, cache) {
-  const key = `address-v2:${location.latitude.toFixed(4)},${location.longitude.toFixed(4)}`;
+  const coordinates = `${location.latitude.toFixed(4)},${location.longitude.toFixed(4)}`;
+  const key = `address-v3:${coordinates}`;
   if (typeof cache[key] === 'string' && cache[key]) return cache[key];
   try {
     const { stdout } = await execFileAsync(
@@ -147,15 +148,26 @@ async function reverseGeocode(location, cache) {
       return label;
     }
   } catch {}
-  return '';
+  // Keep the previous label during a MapKit outage and retry on the next sync.
+  return cache[`address-v2:${coordinates}`] || '';
 }
 
-async function metadataForPhoto(photo, stagingDir, geocodeCache) {
+function formatLocation(raw, overrides) {
+  if (overrides && Object.hasOwn(overrides, raw)) return overrides[raw];
+  // MapKit can include a Latin POI before the Chinese address and repeat a municipality.
+  const address = raw.replace(/^[A-Za-z][A-Za-z .’'&-]*\s+(?=中国[\p{Script=Han}])/u, '');
+  if (!address.includes('中国')) return address;
+  return address
+    .replace(/中国(北京|天津|上海|重庆)市\1/g, '中国$1市')
+    .replace(/([\p{Script=Han}])\s*[A-Za-z][A-Za-z .’'&-]*$/u, '$1');
+}
+
+async function metadataForPhoto(photo, stagingDir, geocodeCache, overrides) {
   const metadataKey = createHash('sha256').update(photo.locationEncoded || photo.id).digest('hex');
   const metadataDir = join(stagingDir, `metadata-${metadataKey}`);
   await mkdir(metadataDir, { recursive: true });
   const location = await decodeLocation(photo.locationEncoded, metadataDir);
-  const locationText = location ? await reverseGeocode(location, geocodeCache) : '';
+  const locationText = location ? formatLocation(await reverseGeocode(location, geocodeCache), overrides) : '';
   const capturedAtText = captureTimeLabel(photo) || 'Time unavailable';
   const capturedAtLabelText = capturedAtText.replaceAll(' ', '\u00a0');
   return {
@@ -181,7 +193,7 @@ async function sync(config) {
   const geocodeCache = await loadPriorManifest(join(dataDir, 'geocode-cache.json')) || {};
   const items = [];
   for (const photo of photos) {
-    const metadata = await metadataForPhoto(photo, stagingDir, geocodeCache);
+    const metadata = await metadataForPhoto(photo, stagingDir, geocodeCache, config.locationOverrides);
     const renderMode = Array.isArray(config.fitPhotoIds) && config.fitPhotoIds.includes(photo.id) ? 'fit' : 'auto';
     const cacheKey = createHash('sha256').update(`${photo.id}\0${photo.resource.fileChecksum || photo.resource.referenceChecksum || photo.resource.size}\0${RENDER_VERSION}\0${renderMode}\0${metadata.label}`).digest('hex');
     const priorItem = prior?.items?.find((item) => item.cacheKey === cacheKey);
